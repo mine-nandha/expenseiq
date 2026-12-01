@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.mine.expenseiq.data.local.AppDatabase
 import com.mine.expenseiq.data.model.*
 import com.mine.expenseiq.data.repository.ExpenseRepository
+import com.mine.expenseiq.data.repository.TransferResult
 import com.mine.expenseiq.utils.ParsedSms
 import com.mine.expenseiq.utils.SmsTrigger
 import kotlinx.coroutines.flow.*
@@ -326,33 +327,21 @@ class ExpenseViewModel(
     }
 
     // --- TRANSFER BETWEEN ACCOUNTS ---
-    fun executeTransfer(fromAccountId: Long, toAccountId: Long, amount: Double) {
+    fun executeTransfer(
+        fromAccountId: Long,
+        toAccountId: Long,
+        amount: Double,
+        onResult: (TransferResult) -> Unit
+    ) {
         viewModelScope.launch {
-            val fromAcc = repository.getAccountById(fromAccountId) ?: return@launch
-            val toAcc = repository.getAccountById(toAccountId) ?: return@launch
-            
-            val fromTx = ExpenseTransaction(
-                amount = amount,
-                type = "EXPENSE",
-                category = "Savings",
-                date = System.currentTimeMillis(),
-                note = "Transfer: ${fromAcc.name} → ${toAcc.name}",
-                paymentMode = fromAcc.name,
-                accountId = fromAccountId,
-                tags = "Transfer"
-            )
-            val toTx = ExpenseTransaction(
-                amount = amount,
-                type = "INCOME",
-                category = "Savings",
-                date = System.currentTimeMillis(),
-                note = "Transfer: ${fromAcc.name} → ${toAcc.name}",
-                paymentMode = toAcc.name,
-                accountId = toAccountId,
-                tags = "Transfer"
-            )
-            repository.addTransaction(fromTx)
-            repository.addTransaction(toTx)
+            val result = try {
+                repository.transferFunds(fromAccountId, toAccountId, amount)
+            } catch (cancellation: kotlinx.coroutines.CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                TransferResult.Failure("Transfer failed. Please try again.")
+            }
+            onResult(result)
         }
     }
 

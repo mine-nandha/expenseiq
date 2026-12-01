@@ -50,7 +50,7 @@ class SmsReceiver : BroadcastReceiver() {
                             try {
                                 val database = AppDatabase.getDatabase(context)
                                 val dao = database.expenseDao()
-                                val repository = ExpenseRepository(dao)
+                                val repository = ExpenseRepository(database)
 
                                 // Retrieve accounts and categories to match details
                                 val accountsList = dao.getAllAccounts().first()

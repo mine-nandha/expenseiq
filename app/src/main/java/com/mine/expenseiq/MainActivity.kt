@@ -34,7 +34,7 @@ class MainActivity : ComponentActivity() {
 
         // Sync Database & Setup Constructor-injection repository pattern
         val database = AppDatabase.getDatabase(applicationContext)
-        val repository = ExpenseRepository(database.expenseDao())
+        val repository = ExpenseRepository(database)
         
         // Setup ViewModel
         val factory = ExpenseViewModel.Factory(application, repository)
@@ -108,6 +108,7 @@ fun MainAppLayout(viewModel: ExpenseViewModel) {
     var showAddAccountDialog by remember { mutableStateOf(false) }
     var activeEditAccount by remember { mutableStateOf<Account?>(null) }
     var showTransferDialog by remember { mutableStateOf(false) }
+    var transferInitialFromId by remember { mutableStateOf<Long?>(null) }
     var quickLogPrefill by remember { mutableStateOf<QuickLogSuggestion?>(null) }
 
     Scaffold(
@@ -204,7 +205,10 @@ fun MainAppLayout(viewModel: ExpenseViewModel) {
                 3 -> AccountsScreen(
                     viewModel = viewModel,
                     onAddAccountClick = { showAddAccountDialog = true },
-                    onTransferClick = { showTransferDialog = true },
+                    onTransferClick = { fromAccountId ->
+                        transferInitialFromId = fromAccountId
+                        showTransferDialog = true
+                    },
                     onEditTransaction = { activeEditTx = it },
                     onEditAccount = { activeEditAccount = it }
                 )
@@ -350,16 +354,20 @@ fun MainAppLayout(viewModel: ExpenseViewModel) {
 
         // 7. TRANSFER FUNDS OVERLAY
         if (showTransferDialog) {
-            TransferFundsDialog(
+            TransferFundsSheet(
                 accounts = accounts,
-                onDismiss = { showTransferDialog = false },
-                onTransfer = { fromId, toId, amt ->
+                initialFromAccountId = transferInitialFromId,
+                onDismiss = {
+                    showTransferDialog = false
+                    transferInitialFromId = null
+                },
+                onTransfer = { fromId, toId, amt, onResult ->
                     viewModel.executeTransfer(
                         fromAccountId = fromId,
                         toAccountId = toId,
-                        amount = amt
+                        amount = amt,
+                        onResult = onResult
                     )
-                    showTransferDialog = false
                 }
             )
         }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -43,7 +44,7 @@ import java.util.*
 fun AccountsScreen(
     viewModel: ExpenseViewModel,
     onAddAccountClick: () -> Unit,
-    onTransferClick: () -> Unit,
+    onTransferClick: (Long?) -> Unit,
     onEditTransaction: (ExpenseTransaction) -> Unit,
     onEditAccount: (Account) -> Unit
 ) {
@@ -103,22 +104,6 @@ fun AccountsScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.End
             ) {
-                // Quick Transfer Funds Action FAB
-                SmallFloatingActionButton(
-                    onClick = onTransferClick,
-                    modifier = Modifier
-                        .testTag("transfer_funds_fab")
-                        .shadow(6.dp, CircleShape),
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.SwapHoriz,
-                        contentDescription = "Transfer Funds",
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-                
                 // Add Account/Wallet Card FAB
                 ExtendedFloatingActionButton(
                     onClick = onAddAccountClick,
@@ -322,6 +307,46 @@ fun AccountsScreen(
                                         color = MaterialTheme.colorScheme.onPrimary
                                     )
                                 }
+                            }
+
+                            // Core money-movement action, kept inside the holdings card
+                            // so it is visible without covering content.
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.12f))
+                                    .clickable { onTransferClick(selectedAccount?.id) }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                    .testTag("transfer_funds_action"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.SwapHoriz,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Transfer funds",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                    Text(
+                                        text = "Move money between your accounts",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f)
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
                     }

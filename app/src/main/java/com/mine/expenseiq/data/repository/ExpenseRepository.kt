@@ -1,10 +1,24 @@
 package com.mine.expenseiq.data.repository
 
+import androidx.room.withTransaction
+import com.mine.expenseiq.data.local.AppDatabase
 import com.mine.expenseiq.data.local.ExpenseDao
 import com.mine.expenseiq.data.model.*
 import kotlinx.coroutines.flow.Flow
 
-class ExpenseRepository(private val expenseDao: ExpenseDao) {
+sealed interface TransferResult {
+    data class Success(
+        val amount: Double,
+        val fromName: String,
+        val toName: String
+    ) : TransferResult
+
+    data class Failure(val reason: String) : TransferResult
+}
+
+class ExpenseRepository(private val database: AppDatabase) {
+
+    private val expenseDao: ExpenseDao = database.expenseDao()
 
     val allAccounts: Flow<List<Account>> = expenseDao.getAllAccounts()
     val allCategories: Flow<List<Category>> = expenseDao.getAllCategories()
@@ -93,6 +107,70 @@ class ExpenseRepository(private val expenseDao: ExpenseDao) {
         expenseDao.updateTransaction(newTx)
     }
 
+    /**
+     * Moves money between two accounts as a single atomic operation.
+     * Both balances and both ledger entries are written in one Room transaction,
+     * so a failure can never leave only one side applied.
+     */
+    suspend fun transferFunds(
+        fromAccountId: Long,
+        toAccountId: Long,
+        amount: Double
+    ): TransferResult {
+        if (!amount.isFinite() || amount <= 0.0) {
+            return TransferResult.Failure("Enter an amount greater than zero.")
+        }
+        if (fromAccountId == toAccountId) {
+            return TransferResult.Failure("Choose two different accounts.")
+        }
+
+        return database.withTransaction {
+            val from = expenseDao.getAccountById(fromAccountId)
+                ?: return@withTransaction TransferResult.Failure("Source account not found.")
+            val to = expenseDao.getAccountById(toAccountId)
+                ?: return@withTransaction TransferResult.Failure("Destination account not found.")
+
+            if (from.balance < amount) {
+                return@withTransaction TransferResult.Failure(
+                    "Not enough balance in ${from.name}."
+                )
+            }
+
+            val timestamp = System.currentTimeMillis()
+            val note = "Transfer: ${from.name} → ${to.name}"
+
+            expenseDao.updateAccount(from.copy(balance = from.balance - amount))
+            expenseDao.updateAccount(to.copy(balance = to.balance + amount))
+
+            expenseDao.insertTransaction(
+                ExpenseTransaction(
+                    amount = amount,
+                    type = "EXPENSE",
+                    category = "Savings",
+                    date = timestamp,
+                    note = note,
+                    paymentMode = from.name,
+                    accountId = from.id,
+                    tags = "Transfer"
+                )
+            )
+            expenseDao.insertTransaction(
+                ExpenseTransaction(
+                    amount = amount,
+                    type = "INCOME",
+                    category = "Savings",
+                    date = timestamp,
+                    note = note,
+                    paymentMode = to.name,
+                    accountId = to.id,
+                    tags = "Transfer"
+                )
+            )
+
+            TransferResult.Success(amount, from.name, to.name)
+        }
+    }
+
     suspend fun clearAllData() {
         expenseDao.deleteAllTransactions()
         expenseDao.deleteAllBudgets()
@@ -113,4 +191,3 @@ class ExpenseRepository(private val expenseDao: ExpenseDao) {
         transactions.forEach { expenseDao.insertTransaction(it) }
     }
 }
-
