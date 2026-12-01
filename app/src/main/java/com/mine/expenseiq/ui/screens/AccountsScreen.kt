@@ -55,6 +55,7 @@ fun AccountsScreen(
     val categories by viewModel.categories.collectAsState()
 
     var selectedAccountId by remember { mutableStateOf<Long?>(null) }
+    var accountToDelete by remember { mutableStateOf<Account?>(null) }
     
     // Search fields
     var walletSearchQuery by remember { mutableStateOf("") }
@@ -549,9 +550,7 @@ fun AccountsScreen(
                                 IconButton(
                                     onClick = {
                                         if (accounts.size > 1) {
-                                            viewModel.deleteAccount(selectedAccount)
-                                            selectedAccountId = accounts.firstOrNull { it.id != selectedAccount.id }?.id
-                                            Toast.makeText(context, "${selectedAccount.name} closed safely.", Toast.LENGTH_SHORT).show()
+                                            accountToDelete = selectedAccount
                                         } else {
                                             Toast.makeText(context, "At least one digital wallet is required.", Toast.LENGTH_SHORT).show()
                                         }
@@ -726,6 +725,69 @@ fun AccountsScreen(
                 }
             }
         }
+    }
+
+    // Guarded wallet deletion: closing a wallet is never a single-tap action.
+    accountToDelete?.let { account ->
+        val txCount = transactions.count { it.accountId == account.id }
+        AlertDialog(
+            onDismissRequest = { accountToDelete = null },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.DeleteForever,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                    Text("Delete this wallet?", fontWeight = FontWeight.Bold)
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Are you sure you want to delete \"${account.name}\"? This will remove the wallet and its balance. This can't be undone.",
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (txCount > 0) {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(
+                                text = "$txCount transaction(s) are linked to this wallet. Review them before deleting.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteAccount(account)
+                        selectedAccountId = accounts.firstOrNull { it.id != account.id }?.id
+                        accountToDelete = null
+                        Toast.makeText(context, "${account.name} closed safely.", Toast.LENGTH_SHORT).show()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Delete", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onError)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { accountToDelete = null }) {
+                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        )
     }
 }
 
