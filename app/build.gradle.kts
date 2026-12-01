@@ -6,6 +6,34 @@ plugins {
   alias(libs.plugins.secrets)
 }
 
+// Robolectric normally downloads its android-all jars lazily at test runtime,
+// which is unreliable on CI. Resolve them with Gradle instead and serve them
+// from a local directory. Keep these versions in sync with Robolectric's SDK
+// mapping when upgrading Robolectric.
+val robolectricSdkVersions = listOf(
+  "14-robolectric-10818077-i7", // SDK 34
+  "16-robolectric-13921718-i7", // SDK 36
+)
+
+// One configuration per version: Gradle would otherwise treat the two
+// android-all-instrumented artifacts as conflicting versions of one module.
+val robolectricJarConfigurations = robolectricSdkVersions.mapIndexed { index, version ->
+  configurations.create("robolectricJars$index") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+  }.also { configuration ->
+    dependencies.add(configuration.name, "org.robolectric:android-all-instrumented:$version")
+  }
+}
+
+val robolectricJarsDir = layout.buildDirectory.dir("robolectric-jars")
+
+val prepareRobolectricJars by tasks.registering(Sync::class) {
+  from(robolectricJarConfigurations)
+  into(robolectricJarsDir)
+}
+
 android {
   namespace = "com.mine.expenseiq"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -60,6 +88,11 @@ android {
     buildConfig = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
+}
+
+tasks.withType<Test>().configureEach {
+  dependsOn(prepareRobolectricJars)
+  systemProperty("robolectric.dependency.dir", robolectricJarsDir.get().asFile.absolutePath)
 }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
